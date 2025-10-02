@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>KrishrajAI — Offline Mini Chat</title>
+<style>
+  :root{
+    --accent:#128C7E; --accent-2:#06A89A; --bg:#f0f3f5; --card:#ffffff; --muted:#6b7280;
+    --maxw:420px;
+  }
+  *{box-sizing:border-box}
+  body, html {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+}
+
+#chat-container {
+  height: 100vh;   /* Fullscreen height */
+  width: 100vw;    /* Fullscreen width */
+  max-width: 100%;
+  margin: 0;
+  border-radius: 0;
+}
+
+  /* header */
+  header{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:linear-gradient(90deg,var(--accent),var(--accent-2));color:#fff}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo-wrap{width:44px;height:44px;border-radius:10px;background:rgba(255,255,255,0.12);display:flex;align-items:center;justify-content:center}
+  .title{font-weight:700;font-size:16px;line-height:1}
+  .subtitle{font-size:12px;opacity:.9}
+  .top-actions{display:flex;gap:8px}
+  .top-btn{background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.08);color:#fff;padding:6px 10px;border-radius:9px;cursor:pointer;font-size:13px}
+  /* chat area */
+  #chatbox{flex:1;padding:14px;overflow:auto;background:linear-gradient(#fafafa,#f6f6f8)}
+  .msg-row{display:flex;align-items:flex-end;margin:8px 0}
+  .avatar{width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff}
+  .avatar.user{background:linear-gradient(180deg,#1f6feb,#1652b6)}
+  .avatar.bot{background:linear-gradient(180deg,#e6fffa,#bff3ea);color:#056b5b;border:1px solid #dcefe9}
+  .bubble{max-width:78%;padding:10px 14px;border-radius:14px;line-height:1.3;word-break:break-word;box-shadow:0 2px 6px rgba(15,23,42,0.04)}
+  .bubble.user{background:linear-gradient(180deg,#dafbe7,#c4f3d9);margin-left:auto;border-bottom-right-radius:4px}
+  .bubble.ai{background:#fff;margin-right:auto;border-bottom-left-radius:4px}
+  .time{font-size:11px;color:var(--muted);margin-top:6px}
+  /* input */
+  .inputbar{display:flex;gap:8px;padding:12px;border-top:1px solid #eee;background:var(--card);align-items:center}
+  .inputbar input{flex:1;padding:12px;border-radius:999px;border:1px solid #e6e9ee;outline:none;font-size:15px}
+  .send-btn{padding:10px 14px;border-radius:10px;border:none;background:var(--accent);color:#fff;cursor:pointer;font-weight:700}
+  .send-btn.secondary{background:#fff;color:var(--accent);border:1px solid #e6e9ee}
+  /* login modal */
+  .overlay{position:fixed;inset:0;background:rgba(2,6,23,0.45);display:flex;align-items:center;justify-content:center;z-index:40}
+  .modal{width:92%;max-width:420px;background:#fff;border-radius:12px;padding:16px;box-shadow:0 14px 40px rgba(2,6,23,0.25)}
+  .modal h3{margin:0 0 8px 0}
+  .row{display:flex;gap:8px;margin-top:10px}
+  input.full{width:100%;padding:10px;border:1px solid #e6e9ee;border-radius:8px}
+  .muted{color:var(--muted);font-size:13px}
+  .small{font-size:13px;color:var(--muted)}
+  .footer{padding:8px;text-align:center;color:var(--muted);font-size:13px}
+  @media (max-width:420px){ .app{height:98vh;border-radius:8px} }
+</style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header>
+      <div class="brand">
+        <div class="logo-wrap" aria-hidden="true">
+          <!-- Inline SVG logo (brain + circuits) -->
+          <svg width="32" height="32" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="g1" x1="0" x2="1" y1="0" y2="1">
+                <stop offset="0" stop-color="#2563EB"/>
+                <stop offset="1" stop-color="#06A89A"/>
+              </linearGradient>
+            </defs>
+            <path d="M32 8c8 0 14 6 14 14 0 4-2 7-4 9 0 2 1 6 1 8 0 6-4 10-11 11-2 0-4 0-6 0-6 0-10-3-13-7-3-4-2-9-1-12 0-2 2-7 2-8-2-2-4-5-4-9C18 14 24 8 32 8z" fill="url(#g1)"/>
+            <circle cx="44" cy="20" r="2" fill="#fff"/>
+            <circle cx="24" cy="20" r="2" fill="#fff"/>
+            <rect x="30" y="36" width="4" height="6" rx="1" fill="#fff" opacity="0.6"/>
+          </svg>
+        </div>
+        <div>
+          <div class="title">KrishrajAI</div>
+          <div class="subtitle" id="userLabel">Not logged in</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="top-btn" id="btnSettings">Settings</button>
+        <button class="top-btn" id="btnClear">Clear</button>
+        <button class="top-btn" id="btnLogout">Logout</button>
+      </div>
+    </header>
+
+    <div id="chatbox" aria-live="polite"></div>
+
+    <div class="inputbar">
+      <input id="userInput" placeholder="Ask me anything..." autocomplete="off" />
+      <button class="send-btn" id="sendBtn">Send</button>
+    </div>
+    <div class="footer">Offline demo • No API key required • Creator: Krishraj Yadav</div>
+  </div>
+
+  <!-- Login modal -->
+  <div class="overlay" id="loginModal">
+    <div class="modal">
+      <h3>Welcome to KrishrajAI</h3>
+      <div class="muted">Login to save chats per account (local only), or continue as guest.</div>
+      <div class="row">
+        <input id="loginName" class="full" placeholder="Username (e.g., Krishraj)" />
+      </div>
+      <div class="row">
+        <input id="loginPass" class="full" type="password" placeholder="Password (local only)" />
+      </div>
+      <div class="row">
+        <button class="send-btn" id="btnLogin">Login</button>
+        <button class="send-btn secondary" id="btnGuest">Guest</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="btnCreate" class="send-btn secondary" style="flex:1">Create Account</button>
+        <button id="btnForgot" class="send-btn secondary" style="flex:1">Remove Account</button>
+      </div>
+      <div class="small" style="margin-top:10px">Accounts are stored locally in your browser only.</div>
+    </div>
+  </div>
+
+  <!-- Settings modal -->
+  <div class="overlay" id="settingsModal" style="display:none">
+    <div class="modal">
+      <h3>Settings</h3>
+      <label class="small">Creator name (bot will say this when asked)</label>
+      <input id="creatorName" class="full" placeholder="Krishraj Yadav" />
+      <div class="row" style="margin-top:10px">
+        <button id="saveSettings" class="send-btn">Save</button>
+        <button id="closeSettings" class="send-btn secondary">Close</button>
+      </div>
+      <div class="small" style="margin-top:12px;color:var(--muted)">This offline mode will respond without contacting any server.</div>
+    </div>
+  </div>
+
+<script>
+/* ---------- State ---------- */
+const loginModal = document.getElementById('loginModal');
+const settingsModal = document.getElementById('settingsModal');
+const chatbox = document.getElementById('chatbox');
+const userInput = document.getElementById('userInput');
+const sendBtn = document.getElementById('sendBtn');
+const userLabel = document.getElementById('userLabel');
+
+let state = {
+  user: null, // {name}
+  conversation: [], // {role,content,ts}
+  creatorName: localStorage.getItem('kr_creator') || 'Krishraj Yadav'
+};
+
+/* ---------- Utility ---------- */
+function nowTs(){ return Date.now(); }
+function fmtTime(ts){ const d=new Date(ts); return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}); }
+
+/* ---------- Local user storage helpers ---------- */
+function loadUsers(){ return JSON.parse(localStorage.getItem('kr_users') || '{}'); }
+function saveUsers(u){ localStorage.setItem('kr_users', JSON.stringify(u)); }
+
+/* ---------- Per-user conversation storage ---------- */
+function convKey(username){ return 'kr_conv_' + username; }
+function saveConv(){
+  if(!state.user) return;
+  localStorage.setItem(convKey(state.user.name), JSON.stringify(state.conversation));
+}
+function loadConvFor(user){
+  const raw = localStorage.getItem(convKey(user));
+  if(!raw) return [];
+  try { return JSON.parse(raw); } catch(e){ return []; }
+}
+
+/* ---------- UI rendering ---------- */
+function setUserLabel(){ userLabel.textContent = state.user ? state.user.name : 'Not logged in'; }
+function clearChatBox(){ chatbox.innerHTML = ''; }
+function renderAll(){
+  clearChatBox();
+  state.conversation.forEach(m=>{
+    if(m.role==='system') return;
+    appendMessageToDom(m.role==='user'?'user':'ai', m.content, m.ts);
+  });
+}
+function appendMessageToDom(sender, text, ts = Date.now()){
+  // wrapper row
+  const row = document.createElement('div'); row.className = 'msg-row';
+  const avatar = document.createElement('div'); avatar.className = 'avatar ' + (sender==='user' ? 'user' : 'bot');
+  avatar.textContent = sender === 'user' ? (state.user && state.user.name ? state.user.name[0].toUpperCase() : 'U') : 'K';
+  const bubble = document.createElement('div'); bubble.className = 'bubble ' + (sender === 'user' ? 'user' : 'ai');
+  bubble.textContent = text;
+  const time = document.createElement('div'); time.className = 'time'; time.textContent = fmtTime(ts);
+
+  if(sender === 'ai'){
+    row.appendChild(avatar); row.appendChild(bubble);
+  } else {
+    row.appendChild(bubble); row.appendChild(avatar);
+  }
+  chatbox.appendChild(row);
+  chatbox.appendChild(time);
+  chatbox.scrollTop = chatbox.scrollHeight;
+
+  if(sender === 'ai'){
+    // speak
+    try {
+      speechSynthesis.cancel();
+      const utt = new SpeechSynthesisUtterance(text);
+      utt.rate = 1; utt.pitch = 1;
+      speechSynthesis.speak(utt);
+    } catch(e){}
+  }
+}
+
+/* ---------- Login flow ---------- */
+document.getElementById('btnCreate').addEventListener('click', ()=>{
+  const u = document.getElementById('loginName').value.trim();
+  const p = document.getElementById('loginPass').value;
+  if(!u || !p){ alert('Enter username and password to create'); return; }
+  const users = loadUsers();
+  users[u] = { pass: p, createdAt: Date.now() };
+  saveUsers(users);
+  alert('Local account created. Use Login.');
+});
+document.getElementById('btnForgot').addEventListener('click', ()=>{
+  const u = document.getElementById('loginName').value.trim();
+  if(!u){ alert('Enter username to remove'); return; }
+  const users = loadUsers();
+  if(!users[u]){ alert('No such local user'); return; }
+  if(confirm('Remove local user '+u+'?')){ delete users[u]; saveUsers(users); alert('Removed.'); }
+});
+document.getElementById('btnLogin').addEventListener('click', ()=>{
+  const u = document.getElementById('loginName').value.trim();
+  const p = document.getElementById('loginPass').value;
+  const users = loadUsers();
+  if(!u || !p){ alert('Enter username and password'); return; }
+  if(!users[u] || users[u].pass !== p){ alert('Invalid local credentials'); return; }
+  startSession(u);
+});
+document.getElementById('btnGuest').addEventListener('click', ()=>{
+  const u = document.getElementById('loginName').value.trim() || 'Guest';
+  startSession(u);
+});
+
+function startSession(username){
+  state.user = { name: username };
+  // load conversation or init with system message
+  const conv = loadConvFor(username);
+  state.conversation = conv && conv.length ? conv : [{ role:'system', content:`You are KrishrajAI, created by ${state.creatorName}`, ts: nowTs() }];
+  setUserLabel();
+  renderAll();
+  loginModal.style.display = 'none';
+}
+
+/* ---------- Settings ---------- */
+document.getElementById('btnSettings').addEventListener('click', ()=>{
+  document.getElementById('creatorName').value = state.creatorName;
+  settingsModal.style.display = 'flex';
+});
+document.getElementById('closeSettings').addEventListener('click', ()=> settingsModal.style.display = 'none');
+document.getElementById('saveSettings').addEventListener('click', ()=>{
+  const c = document.getElementById('creatorName').value.trim() || 'Krishraj Yadav';
+  state.creatorName = c;
+  localStorage.setItem('kr_creator', c);
+  // update system message if present
+  if(state.conversation && state.conversation.length){
+    if(state.conversation[0].role === 'system'){
+      state.conversation[0].content = `You are KrishrajAI, created by ${state.creatorName}`;
+      saveConv();
+      renderAll();
+    }
+  }
+  settingsModal.style.display = 'none';
+  alert('Saved');
+});
+
+/* ---------- Clear / Logout ---------- */
+document.getElementById('btnClear').addEventListener('click', ()=>{
+  if(!state.user) return alert('Please login first');
+  if(!confirm('Clear saved chat for ' + state.user.name + '?')) return;
+  state.conversation = [{ role:'system', content:`You are KrishrajAI, created by ${state.creatorName}`, ts: nowTs() }];
+  saveConv();
+  renderAll();
+});
+document.getElementById('btnLogout').addEventListener('click', ()=>{
+  if(!state.user) return alert('Not logged in');
+  if(!confirm('Logout?')) return;
+  state.user = null;
+  state.conversation = [];
+  setUserLabel();
+  clearChatBox();
+  loginModal.style.display = 'flex';
+});
+
+/* ---------- Offline "smart" responder ---------- */
+function offlineReply(userText){
+  const t = userText.trim().toLowerCase();
+
+  // 1) basic greetings
+  const hiPatterns = ['hello','hi','hey','good morning','good evening','good afternoon'];
+  if(hiPatterns.some(h=> t.includes(h))) return pick(['Hello! How can I help you today?','Hi — ask me anything!']);
+
+  // 2) who created you
+  if(t.includes('who') && t.includes('creator') || t.includes('who made you') || t.includes('who is your creator')){
+    return `My creator is ${state.creatorName}.`;
+  }
+
+  // 3) simple math: try to evaluate expressions like "2+2", "what is 3*4", "calculate 12/3"
+  const mathMatch = t.match(/(-?\d+(\.\d+)?\s*[\+\-\*\/\^]\s*-?\d+(\.\d+)?)/);
+  if(mathMatch){
+    try{
+      // safe eval: allow only numbers and operators
+      const expr = mathMatch[0].replace('^','**');
+      // validate chars
+      if(/^[0-9\.\s\+\-\*\/\(\)\*]+$/.test(expr)){
+        // eslint-disable-next-line no-eval
+        const val = Function('"use strict"; return (' + expr + ')')();
+        return `${mathMatch[0]} = ${Number.isFinite(val) ? val : 'undefined'}`;
+      }
+    }catch(e){}
+  }
+
+  // 4) ask for definition-like: "what is X"
+  let whMatch = t.match(/what is (.+)\??/);
+  if(whMatch){
+    const topic = whMatch[1].trim();
+    // small built-in facts
+    const facts = {
+      'html': 'HTML stands for HyperText Markup Language — it structures web pages.',
+      'css': 'CSS controls styles and layout for web pages.',
+      'js': 'JS (JavaScript) is a programming language for web interactivity.'
+    };
+    if(facts[topic]) return facts[topic];
+    if(topic.length < 20) return `I don’t have that exact fact offline, but I can try: ${capitalize(topic)} is a topic you can look up online.`;
+  }
+
+  // 5) small personality replies
+  const byePatterns = ['bye','goodbye','see you','take care'];
+  if(byePatterns.some(b=> t.includes(b))) return pick(['Goodbye!','See you later!','Take care — come back anytime.']);
+
+  // 6) fallback: friendly generic reply + suggestion
+  return `I’m offline and can’t fetch new info, but I can help with maths, greetings, and short facts. Try asking "Who is your creator?", "What is HTML?", or "2+2".`;
+}
+
+function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+function capitalize(s){ return s.charAt(0).toUpperCase()+s.slice(1); }
+
+/* ---------- Sending flow ---------- */
+async function sendMessage(){
+  const text = userInput.value.trim();
+  if(!text) return;
+  if(!state.user){ alert('Please login or continue as Guest'); return; }
+
+  // add user message
+  const uMsg = { role:'user', content: text, ts: nowTs() };
+  state.conversation.push(uMsg);
+  saveConv();
+  appendMessageToDom('user', text, uMsg.ts);
+  userInput.value = '';
+
+  // show typing indicator (simple)
+  appendMessageToDom('ai', '...thinking', nowTs());
+  // compute offline reply
+  setTimeout(()=>{
+    // remove the last '...thinking' bubble
+    // easiest: remove last two elements (bubble+time) if it is placeholder
+    const nodes = chatbox.querySelectorAll('.msg-row, .time');
+    // find last bubble text nodes and check content
+    // fallback: simply remove last '...thinking' by searching text
+    let removed = false;
+    for(let i=nodes.length-1; i>=0; i--){
+      const n = nodes[i];
+      if(n && n.textContent && n.textContent.trim()==='...thinking'){
+        n.remove();
+        // the corresponding time node after it also remove if exists
+        if(nodes[i+1]) nodes[i+1].remove();
+        removed = true;
+        break;
+      }
+    }
+    // compute reply
+    const reply = offlineReply(text);
+    const aMsg = { role:'assistant', content: reply, ts: nowTs() };
+    state.conversation.push(aMsg);
+    saveConv();
+    appendMessageToDom('ai', reply, aMsg.ts);
+  }, 600);
+}
+
+sendBtn.addEventListener('click', sendMessage);
+userInput.addEventListener('keypress', (e)=>{ if(e.key === 'Enter') sendMessage(); });
+
+/* ---------- Init ---------- */
+(function init(){
+  // show login
+  loginModal.style.display = 'flex';
+  settingsModal.style.display = 'none';
+  // if a last user exists, we don't auto-login for privacy
+  setUserLabel();
+  // preload settings
+  document.getElementById('creatorName').value = state.creatorName;
+})();
+
+</script>
+</body>
+</html>
